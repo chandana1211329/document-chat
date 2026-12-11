@@ -30,7 +30,8 @@ documentRouter.post("/", upload.single("file"), async (req, res, next) => {
   try {
     const file = req.file;
     if (!file) throw new AppError(400, "FILE_REQUIRED", "Choose a PDF to upload.");
-    if (path.extname(file.originalname).toLowerCase() !== ".pdf" || file.mimetype !== "application/pdf" || file.subarray(0, 5).toString() !== "%PDF-") throw new AppError(415, "INVALID_FILE", "Only valid PDF files are supported.");
+    if (!process.env.OPENAI_API_KEY) throw new AppError(503, 'AI_NOT_CONFIGURED', 'Add OPENAI_API_KEY to .env and restart the app before uploading.');
+    if (path.extname(file.originalname).toLowerCase() !== ".pdf" || file.mimetype !== "application/pdf" || file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new AppError(415, "INVALID_FILE", "Only valid PDF files are supported.");
     const filename = path.basename(file.originalname).replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 180) || "document.pdf";
     const userId = req.userId!;
     const groupResult = await db.query("SELECT group_id,COALESCE(MAX(version),0)::int AS version FROM documents WHERE user_id=$1 AND lower(filename)=lower($2) GROUP BY group_id ORDER BY max(created_at) DESC LIMIT 1", [userId, filename]);
