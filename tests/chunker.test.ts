@@ -14,11 +14,12 @@ test("chunks keep source page numbers and overlapping text", () => {
   assert.ok(longChunks.some((chunk, i) => i > 0 && longChunks[i - 1].content.slice(-100).split(" ").some(word => word && chunk.content.includes(word))));
 });
 
-test("vector search scopes by owner, selected document, active version and ready state before ranking", () => {
+test("vector search scopes by owner, document group, and exact active version before ranking", () => {
   const where = RETRIEVAL_SQL.split("ORDER BY")[0].toLowerCase();
   assert.match(where, /c\.user_id\s*=\s*\$2/);
-  assert.match(where, /c\.document_id\s*=\s*\$3/);
+  assert.match(where, /d\.group_id\s*=\s*\$3/);
+  assert.match(where, /d\.id\s*=\s*\$4/);
+  assert.match(where, /c\.document_id\s*=\s*\$4/);
   assert.match(where, /d\.user_id\s*=\s*\$2/);
-  assert.match(where, /d\.is_active\s*=\s*true/);
   assert.match(where, /d\.status\s*=\s*'ready'/);
 });

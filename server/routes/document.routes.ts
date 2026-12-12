@@ -8,7 +8,7 @@ import { AppError } from "../utils/errors";
 import { storage } from "../services/storage.service";
 import { parsePdf } from "../rag/parser";
 import { chunkPages } from "../rag/chunker";
-import { generateEmbeddings } from "../rag/embedder";
+import { embedDocuments } from "../rag/embedder";
 
 export const documentRouter = Router();
 const maxBytes = Number(process.env.MAX_UPLOAD_MB || 20) * 1024 * 1024;
@@ -24,13 +24,70 @@ documentRouter.get("/", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+documentRouter.get("/:documentId/versions", async (req, res, next) => {
+  try {
+    const group = await db.query(
+      "SELECT group_id FROM documents WHERE user_id=$1 AND (group_id=$2 OR id=$2) LIMIT 1",
+      [req.userId, req.params.documentId],
+    );
+    if (!group.rowCount) throw new AppError(404, "DOCUMENT_NOT_FOUND", "Document not found.");
+    const groupId = group.rows[0].group_id as string;
+    const versions = await db.query(
+      "SELECT id,group_id AS document_id,filename,file_size,status,version,is_active,created_at " +
+        "FROM documents WHERE user_id=$1 AND group_id=$2 ORDER BY version DESC",
+      [req.userId, groupId],
+    );
+    res.json({ documentId: groupId, versions: versions.rows });
+  } catch (e) { next(e); }
+});
+
+documentRouter.get("/:documentId/versions/:versionId/file", async (req, res, next) => {
+  try {
+    const version = await db.query(
+      "SELECT filename,storage_key,status FROM documents " +
+        "WHERE id=$1 AND group_id=$2 AND user_id=$3 LIMIT 1",
+      [req.params.versionId, req.params.documentId, req.userId],
+    );
+    if (!version.rowCount) throw new AppError(404, "DOCUMENT_VERSION_NOT_FOUND", "Document version not found.");
+    if (version.rows[0].status !== "READY") {
+      throw new AppError(409, "DOCUMENT_NOT_READY", "This document version is not ready to view.");
+    }
+    let pdf: Buffer;
+    try { pdf = await storage.get(version.rows[0].storage_key); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new AppError(404, "SOURCE_UNAVAILABLE", "Source no longer available.");
+      }
+      throw error;
+    }
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(version.rows[0].filename)}`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(pdf);
+  } catch (e) { next(e); }
+});
+
+documentRouter.get("/:documentId/versions/:versionId", async (req, res, next) => {
+  try {
+    const version = await db.query(
+      "SELECT id,group_id AS document_id,filename,file_size,status,version,is_active,storage_key,created_at " +
+        "FROM documents WHERE id=$1 AND group_id=$2 AND user_id=$3 LIMIT 1",
+      [req.params.versionId, req.params.documentId, req.userId],
+    );
+    if (!version.rowCount) throw new AppError(404, "DOCUMENT_VERSION_NOT_FOUND", "Document version not found.");
+    const { storage_key: storageKey, ...metadata } = version.rows[0];
+    const sourceAvailable = metadata.status === "READY" && await storage.exists(storageKey);
+    res.json({ version: { ...metadata, source_available: sourceAvailable } });
+  } catch (e) { next(e); }
+});
+
 documentRouter.post("/", upload.single("file"), async (req, res, next) => {
   let docId: string | undefined;
   let key: string | undefined;
   try {
     const file = req.file;
     if (!file) throw new AppError(400, "FILE_REQUIRED", "Choose a PDF to upload.");
-    if (!process.env.OPENAI_API_KEY) throw new AppError(503, 'AI_NOT_CONFIGURED', 'Add OPENAI_API_KEY to .env and restart the app before uploading.');
+
     if (path.extname(file.originalname).toLowerCase() !== ".pdf" || file.mimetype !== "application/pdf" || file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new AppError(415, "INVALID_FILE", "Only valid PDF files are supported.");
     const filename = path.basename(file.originalname).replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 180) || "document.pdf";
     const userId = req.userId!;
@@ -44,14 +101,14 @@ documentRouter.post("/", upload.single("file"), async (req, res, next) => {
     if (!pages.length) throw new AppError(422, "EMPTY_PDF", "No readable text was found in this PDF.");
     const chunks = chunkPages(pages);
     if (!chunks.length) throw new AppError(422, "EMPTY_PDF", "No readable text was found in this PDF.");
-    const vectors = await generateEmbeddings(chunks.map(c => c.content));
+    const vectors = await embedDocuments(chunks.map(c => c.content));
     if (vectors.length !== chunks.length) throw new Error("Embedding count mismatch");
     const client = await db.connect();
     try {
       await client.query("BEGIN");
       for (let i = 0; i < chunks.length; i++) {
         const c = chunks[i];
-        await client.query("INSERT INTO document_chunks(document_id,user_id,chunk_index,page_number,content,embedding) VALUES($1,$2,$3,$4,$5,$6::vector)", [docId, userId, c.chunkIndex, c.pageNumber, c.content, `[${vectors[i].join(",")}]`]);
+        await client.query("INSERT INTO document_chunks(document_id,user_id,chunk_index,page_number,content,embedding_jina) VALUES($1,$2,$3,$4,$5,$6::vector)", [docId, userId, c.chunkIndex, c.pageNumber, c.content, `[${vectors[i].join(",")}]`]);
       }
       await client.query("UPDATE documents SET is_active=false, updated_at=now() WHERE user_id=$1 AND group_id=$2", [userId, groupId]);
       await client.query("UPDATE documents SET is_active=true,status='READY',updated_at=now() WHERE id=$1 AND user_id=$2", [docId, userId]);

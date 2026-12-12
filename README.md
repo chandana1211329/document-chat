@@ -15,13 +15,13 @@ ViralLens is a single-repository TypeScript application for asking questions abo
 
 ## Architecture
 
-`app/` and `components/` provide the Next.js interface. The browser calls the Express API through `lib/api.ts`; authentication uses a `SameSite=Lax`, `HttpOnly` cookie and never sends a user ID. `server/` contains Express routes, storage, auth and RAG modules. PostgreSQL stores user/document metadata and chunk text; pgvector stores 1,536-dimensional embeddings. `prisma/schema.prisma` documents the relational schema and the SQL migration adds pgvector's vector column.
+`app/` and `components/` provide the Next.js interface. The browser calls the Express API through `lib/api.ts`; authentication uses a `SameSite=Lax`, `HttpOnly` cookie and never sends a user ID. `server/` contains Express routes, storage, auth and RAG modules. PostgreSQL stores user/document metadata and chunk text; pgvector stores local 384-dimensional embeddings alongside preserved legacy vectors. `prisma/schema.prisma` documents the relational schema and the SQL migration adds pgvector's vector column.
 
 ## How RAG works
 
-On upload, the API checks the file and stores it under a random key, extracts each PDF page, chunks the page text, requests embeddings, inserts chunks and vectors, then activates the new version in a database transaction. The former active version is deactivated in that same transaction. If parsing or embedding fails, the replacement is marked failed and the previous ready version remains active.
+On upload, the API checks the file and stores it under a random key, extracts each PDF page, chunks the page text, computes normalized local embeddings, inserts chunks and vectors, then activates the new version in a database transaction. The former active version is deactivated in that same transaction. If parsing or embedding fails, the replacement is marked failed and the previous ready version remains active.
 
-For chat, the API verifies ownership and active/ready state before embedding the question. The vector query applies `user_id`, `document_id`, active-version and ready-state predicates before ranking results. It selects up to six chunks and filters low cosine similarity scores. Only these passages are passed to the answer model. Returned source cards are assembled from the retrieved rows; the model does not supply citation metadata.
+For chat, the API verifies ownership and active/ready state before embedding the question with the same local model. The vector query applies `user_id`, `document_id`, active-version, ready-state and local-vector predicates before ranking results. It selects up to six chunks and filters low cosine similarity scores. Only these passages are passed to the answer model. Returned source cards are assembled from the retrieved rows; the model does not supply citation metadata.
 
 ## Authentication and security
 
@@ -33,12 +33,12 @@ Uploading a case-insensitive same-name PDF for one user adds a version to that u
 
 ## Local setup
 
-Requirements: Node.js 20+, Docker, and an OpenAI API key for embedding and answer generation.
+Requirements: Node.js 20+, Docker, a Groq API key for chat generation, and internet access for the first local model download.
 
-1. Copy `.env.example` to `.env`; set a random `JWT_SECRET` of at least 32 characters and `OPENAI_API_KEY`.
+1. Copy `.env.example` to `.env`; set a random `JWT_SECRET` of at least 32 characters and `GROQ_API_KEY` for chat.
 2. Start PostgreSQL with pgvector: `docker compose up -d db`.
 3. Install packages: `npm install`.
-4. Apply the checked-in schema: `npm run db:deploy` (or use `npm run db:migrate` during schema development).
+4. Apply the checked-in schema; after an upgrade, run npm run db:reembed-local once to regenerate existing chunk vectors. `npm run db:deploy` (or use `npm run db:migrate` during schema development).
 5. Start Next.js and Express together: `npm run dev`.
 6. Open `http://localhost:3000`. The API health endpoint is `http://localhost:4000/health`.
 
@@ -46,7 +46,7 @@ Requirements: Node.js 20+, Docker, and an OpenAI API key for embedding and answe
 
 ## Environment variables
 
-See `.env.example`: database URL, JWT secret, OpenAI key and model names, API/web origins, upload directory and size limit. The embedding database column currently expects the 1,536 dimensions returned by `text-embedding-3-small`; changing embedding models/dimensions requires a migration and re-embedding stored content.
+See .env.example for the database URL, JWT secret, Groq chat key/model, Jina embedding key/model/dimensions, API/web origins, upload directory and size limit. Embeddings use Jina's jina-embeddings-v5-text-small API with retrieval.passage for document chunks and retrieval.query for questions. The service requests 512-dimensional normalized vectors and keeps cosine similarity in pgvector. Configure JINA_API_KEY, JINA_EMBEDDING_MODEL, and JINA_EMBEDDING_DIMENSIONS in the backend .env; Groq remains the answer-generation provider. The old vector columns are retained as unused legacy data while retrieval uses only Jina vectors.
 
 ## Testing and verification
 
@@ -59,11 +59,11 @@ The take-home brief calls for isolation, versioning, deletion, citations and unk
 - Similarity uses cosine distance and a simple score cutoff. Retrieval quality should be evaluated against unfamiliar documents and tuned with a representative question set.
 - The chat history is held in the browser session and is not persisted. There is no PDF viewer, streaming, rate limiting, email verification, password reset, malware scanning, or cloud-storage adapter yet.
 - The local storage adapter and synchronous cleanup suit development, not multi-instance deployment. Production needs private object storage, retryable deletion, backups, rate limits, monitoring and operational key rotation.
-- Embedding and completion calls need provider credentials and incur usage cost. No deterministic/mock answer path is presented as production RAG.
+- Local embedding inference runs on CPU after the model files are downloaded. Groq is used for answer generation. No deterministic/mock answer path is presented as production RAG.
 
 ## AI-assisted development
 
-The implementation brief supplied for development required TypeScript, Next.js, Express, pgvector, page-aware RAG, citations, isolation, versioning and deletion. The key answer instruction sent to the model is in `server/rag/generator.ts`: use only supplied excerpts, abstain when unsupported, and cite excerpt numbers. The API constructs source metadata from actual retrieved chunks.
+The implementation brief supplied for development required TypeScript, Next.js, Express, pgvector, page-aware RAG, citations, isolation, versioning and deletion. The key answer instruction sent to the model is in `server/rag/generator.ts`: use only supplied excerpts and abstain when unsupported. Groq generates answer text; the API attaches citations from actual retrieved chunk metadata. The API constructs source metadata from actual retrieved chunks.
 
 The brief requests documentation of a real AI mistake. No independently observed AI-generated defect has been confirmed yet, so this README does not invent an incident. Record one after reviewing generated changes and catching a concrete issue, including the correction and regression check.
 

@@ -8,45 +8,82 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique
-  passwordHash String     @map("password_hash")
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique
+  passwordHash String        @map("password_hash")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
   documents    Document[]
+  chatSessions ChatSession[]
+
   @@map("users")
 }
 
 model Document {
-  id         String   @id @default(uuid()) @db.Uuid
-  groupId    String   @map("group_id") @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
+  id         String          @id @default(uuid()) @db.Uuid
+  groupId    String          @map("group_id") @db.Uuid
+  userId     String          @map("user_id") @db.Uuid
   filename   String
-  storageKey String   @map("storage_key")
-  mimeType   String   @map("mime_type")
-  fileSize   Int      @map("file_size")
+  storageKey String          @map("storage_key")
+  mimeType   String          @map("mime_type")
+  fileSize   Int             @map("file_size")
   status     String
   version    Int
-  isActive   Boolean  @default(false) @map("is_active")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isActive   Boolean         @default(false) @map("is_active")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   chunks     DocumentChunk[]
+
   @@index([userId, groupId, isActive])
   @@map("documents")
 }
 
 model DocumentChunk {
-  id         String   @id @default(uuid()) @db.Uuid
-  documentId String   @map("document_id") @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  chunkIndex Int      @map("chunk_index")
-  pageNumber Int      @map("page_number")
+  id         String                      @id @default(uuid()) @db.Uuid
+  documentId String                      @map("document_id") @db.Uuid
+  userId     String                      @map("user_id") @db.Uuid
+  chunkIndex Int                         @map("chunk_index")
+  pageNumber Int                         @map("page_number")
   content    String
-  metadata   Json     @default("{}")
-  embedding  Unsupported("vector(1536)")
-  createdAt  DateTime @default(now()) @map("created_at")
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  metadata   Json                        @default("{}")
+  embedding      Unsupported("vector(1536)")?
+  embeddingLocal Unsupported("vector(384)")? @map("embedding_local")
+  embeddingJina  Unsupported("vector(512)")? @map("embedding_jina")
+  createdAt  DateTime                    @default(now()) @map("created_at")
+  document   Document                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
   @@index([userId, documentId])
   @@map("document_chunks")
+}
+
+model ChatSession {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  documentId        String        @map("document_id") @db.Uuid
+  documentVersionId String        @map("document_version_id") @db.Uuid
+  filename          String
+  versionNumber     Int           @map("version_number")
+  title             String        @default("New chat")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages          ChatMessage[]
+
+  @@index([userId, documentId, documentVersionId, updatedAt])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id            String      @id @default(uuid()) @db.Uuid
+  chatSessionId String      @map("chat_session_id") @db.Uuid
+  messageIndex  Int         @map("message_index")
+  role          String
+  content       String
+  sources       Json        @default("[]")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  chatSession   ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([chatSessionId, messageIndex])
+  @@map("chat_messages")
 }
