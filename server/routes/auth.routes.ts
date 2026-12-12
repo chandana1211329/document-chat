@@ -7,8 +7,9 @@ import { loginSchema, signupSchema } from "../utils/validation";
 import { requireAuth } from "../middleware/auth.middleware";
 
 export const authRouter = Router();
+const isProduction = process.env.NODE_ENV === "production";
 function setCookie(res: import("express").Response, token: string) {
-  res.cookie("session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 7 * 86400000, path: "/" });
+  res.cookie("session", token, { httpOnly: true, secure: isProduction, sameSite: isProduction ? "none" : "lax", maxAge: 7 * 86400000, path: "/" });
 }
 async function tokenFor(id: string) {
   const secret = process.env.JWT_SECRET;
@@ -41,4 +42,4 @@ authRouter.post("/login", async (req, res, next) => {
 authRouter.get("/me", requireAuth, async (req, res, next) => {
   try { const result = await db.query("SELECT id,email FROM users WHERE id=$1", [req.userId]); if (!result.rowCount) throw new AppError(401, "UNAUTHORIZED", "Please sign in."); res.json({ user: result.rows[0] }); } catch (e) { next(e); }
 });
-authRouter.post("/logout", (_req, res) => { res.clearCookie("session", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" }); res.status(204).end(); });
+authRouter.post("/logout", (_req, res) => { res.clearCookie("session", { httpOnly: true, secure: isProduction, sameSite: isProduction ? "none" : "lax", path: "/" }); res.status(204).end(); });

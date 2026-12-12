@@ -11,7 +11,16 @@ import { AppError } from "./utils/errors";
 
 const app = express();
 app.disable("x-powered-by");
-app.use(cors({ origin: process.env.WEB_ORIGIN || "http://localhost:3000", credentials: true }));
+const webOrigin = process.env.WEB_ORIGIN || "http://localhost:3000";
+app.use(cors({ origin: webOrigin, credentials: true }));
+app.use((req, _res, next) => {
+  const origin = req.get("origin");
+  if (origin && !["GET", "HEAD", "OPTIONS"].includes(req.method) && origin !== webOrigin) {
+    next(new AppError(403, "INVALID_ORIGIN", "This request origin is not allowed."));
+    return;
+  }
+  next();
+});
 app.use(express.json({ limit: "32kb" }));
 app.use(cookieParser());
 app.use(morgan("tiny", { skip: (_req, res) => res.statusCode < 400 }));
