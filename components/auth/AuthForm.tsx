@@ -12,6 +12,6 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     <label>Password<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "login" ? 1 : 10} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === "login" ? "Your password" : "At least 10 characters"} /></label>
     {error && <p className="notice error" role="alert">{error}</p>}
     <button className="button primary full" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
-    <p className="switch-auth">{mode === "login" ? "New to ViralLens? " : "Already have an account? "}<Link href={mode === "login" ? "/signup" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link></p>
+    <p className="switch-auth">{mode === "login" ? "New here? " : "Already have an account? "}<Link href={mode === "login" ? "/signup" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link></p>
   </form>;
 }

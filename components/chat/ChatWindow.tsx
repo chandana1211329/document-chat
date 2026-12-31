@@ -173,10 +173,10 @@ export function ChatWindow({ documentId, initialVersionId, initialChatId }: { do
   }
 
   if (loading) return <div className="loading-screen">Opening your conversation…</div>;
-  if (!version) return <main className="chat-shell"><header className="topbar"><Link href="/dashboard" className="brand"><span className="brand-mark">V</span> virallens</Link></header><div className="chat-load-error"><div className="notice error" role="alert">{error || "This document version is unavailable."}</div><Link className="button small" href="/dashboard">Back to library</Link></div></main>;
+  if (!version) return <main className="chat-shell"><header className="topbar"><Link href="/dashboard" className="brand">chat with document</Link></header><div className="chat-load-error"><div className="notice error" role="alert">{error || "This document version is unavailable."}</div><Link className="button small" href="/dashboard">Back to library</Link></div></main>;
 
   return <main className="chat-shell">
-    <header className="topbar"><Link href="/dashboard" className="brand"><span className="brand-mark">V</span> virallens <span className="brand-suffix">/ documents</span></Link><Link href="/dashboard" className="back-link">← Library</Link></header>
+    <header className="topbar"><Link href="/dashboard" className="brand">chat with document</Link><Link href="/dashboard" className="back-link">← Library</Link></header>
     <div className="chat-layout">
       <aside className="chat-sidebar">
         <div className="eyebrow">CURRENT DOCUMENT</div>
@@ -195,7 +195,7 @@ export function ChatWindow({ documentId, initialVersionId, initialChatId }: { do
         {!version.sourceAvailable && <div className="notice source-unavailable-notice" role="status">The document source is no longer available. This saved conversation is read-only.</div>}
         <div className="conversation">
           {loadingMessages ? <div className="version-state">Loading messages…</div> : messages.length === 0 ? <div className="chat-empty"><div className="chat-orbit">✳</div><h2>What would you like to know?</h2><p>Ask a question about Version {version.versionNumber} to start this conversation.</p><div className="suggestion-row">{["Give me a short overview", "What are the key points?", "What should I know?"].map((suggestion) => <button key={suggestion} onClick={() => setQuestion(suggestion)}>{suggestion} <span>↗</span></button>)}</div></div> : messages.map((message) => <article className={`message ${message.role}`} key={message.id}>
-            <div className="message-label">{message.role === "user" ? "YOU" : <><span className="brand-mark tiny">V</span> VIRALLENS</>}</div><p>{message.content}</p>
+            <div className="message-label">{message.role === "user" ? "YOU" : "CHAT WITH DOCUMENT"}</div><p>{message.content}</p>
             {message.role === "assistant" && message.sources?.length ? (() => {
               const citations = groupSourcesByPage(message.sources);
               return <div className="sources"><div className="sources-label">SOURCES <span>{citations.length}</span></div>{citations.map((source) => {

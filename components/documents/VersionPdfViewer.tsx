@@ -19,7 +19,7 @@ export function VersionPdfViewer({ documentId, versionId, pageNumber }: { docume
   }, [documentId, versionId]);
 
   return <main className="version-pdf-page">
-    <header className="topbar"><Link href="/dashboard" className="brand"><span className="brand-mark">V</span> virallens <span className="brand-suffix">/ documents</span></Link><Link className="back-link" href="/dashboard">← Library</Link></header>
+    <header className="topbar"><Link href="/dashboard" className="brand">chat with document</Link><Link className="back-link" href="/dashboard">← Library</Link></header>
     <section className="version-pdf-heading"><div><div className="eyebrow">VERSION HISTORY</div><h1>{version?.filename || (error ? "PDF unavailable" : "Opening PDF…")}</h1>{version && <p>Version {version.version} · Page {pageNumber} {version.is_active && <span className="current-version">CURRENT</span>}</p>}{error && <div className="notice error" role="alert">{error}</div>}</div>{version?.source_available && <Link className="button small primary" href={`/chat/${documentId}?versionId=${versionId}`}>Open chat for Version {version.version}</Link>}</section>
     {version?.source_available && <iframe className="version-pdf-frame" title={`${version.filename}, Version ${version.version}, Page ${pageNumber}`} src={`${API}/documents/${documentId}/versions/${versionId}/file#page=${pageNumber}`} />}
   </main>;
